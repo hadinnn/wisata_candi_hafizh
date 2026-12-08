@@ -1,80 +1,209 @@
-import 'package:flutter/material.dart';
+import 'dart:io';
 
-class ProfileScreen extends StatefulWidget {
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+
+import '../provider/auth_provider.dart';
+import '../provider/favorite_provider.dart';
+
+class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
-  @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
-}
-
-class _ProfileScreenState extends State<ProfileScreen> {
-  // TODO: 1. Deklarasikan variabel yang dibutuhkan
-  bool isSignedIn = true; // Set true untuk demo/testing tampilan terisi
-  String fullName = 'Muhammad Rachmadi'; //
-  String userName = 'rachmadi'; //
-  int favoriteCandiCount = 0; //
-
-  // TODO: 5. Implementasi fungsi signIn
-  void signIn() {
-    setState(() {
-      isSignedIn = !isSignedIn; //
-    });
+  // Pilihan sumber gambar: Gallery atau Camera
+  void _showPicker(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text(
+                  'Image Source',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library),
+                title: const Text('Gallery'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _getImage(context, ImageSource.gallery);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera),
+                title: const Text('Camera'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _getImage(context, ImageSource.camera);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
-  // TODO: 6. Implementasi fungsi signOut
-  void signOut() {
-    setState(() {
-      isSignedIn = !isSignedIn; //
-    });
+  // Ambil gambar lalu simpan path-nya (profile_image_path)
+  Future<void> _getImage(BuildContext context, ImageSource source) async {
+    final auth = context.read<AuthProvider>();
+    final picker = ImagePicker();
+
+    try {
+      final XFile? picked = await picker.pickImage(source: source);
+      if (picked != null) {
+        await auth.setProfileImage(picked.path);
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal mengambil gambar')),
+      );
+    }
+  }
+
+  // Ubah nama lengkap (dienkripsi sebelum disimpan)
+  Future<void> _editFullName(BuildContext context, String current) async {
+    final controller = TextEditingController(text: current);
+
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Ubah Nama'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Nama lengkap',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, controller.text.trim()),
+              child: const Text('Simpan'),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+
+    if (newName != null && newName.isNotEmpty && context.mounted) {
+      await context.read<AuthProvider>().updateFullName(newName);
+    }
+  }
+
+  // Gambar profil: dari file (mobile) atau URL (web)
+  ImageProvider _avatarImage(String path) {
+    if (path.isEmpty) {
+      return const AssetImage('images/placeholder_image.png');
+    }
+    return kIsWeb ? NetworkImage(path) : FileImage(File(path));
+  }
+
+  Widget _row(
+    BuildContext context,
+    IconData icon,
+    Color color,
+    String label,
+    String value, {
+    Widget? trailing,
+  }) {
+    return Column(
+      children: [
+        Row(
+          children: [
+            SizedBox(
+              width: MediaQuery.of(context).size.width / 3,
+              child: Row(
+                children: [
+                  Icon(icon, color: color),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Text(': $value', style: const TextStyle(fontSize: 18)),
+            ),
+            if (trailing != null) trailing,
+          ],
+        ),
+        const SizedBox(height: 4),
+        Divider(color: Colors.deepPurple[100]),
+        const SizedBox(height: 4),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final favoriteCount = context.watch<FavoriteProvider>().count;
+    final auth = context.watch<AuthProvider>();
+
     return Scaffold(
       body: Stack(
         children: [
-          // Latar ungu di bagian atas
           Container(
-            height: 200, //
-            width: double.infinity, //
-            color: Colors.deepPurple, //
+            height: 200,
+            width: double.infinity,
+            color: Colors.deepPurple,
           ),
-          // Isi Layar Utama
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0), //
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Column(
               children: [
-                // TODO: 2. Buat ProfileHeader (foto profil dan ikon kamera)
                 Align(
-                  alignment: Alignment.topCenter, //
+                  alignment: Alignment.topCenter,
                   child: Padding(
-                    padding: const EdgeInsets.only(
-                      top: 200 - 50,
-                    ), // 200 tinggi container - 50 radius foto
+                    padding: const EdgeInsets.only(top: 200 - 50),
                     child: Stack(
-                      alignment: Alignment.bottomRight, //
+                      alignment: Alignment.bottomRight,
                       children: [
                         Container(
                           decoration: BoxDecoration(
                             border: Border.all(
                               color: Colors.deepPurple,
                               width: 2,
-                            ), //
-                            shape: BoxShape.circle, //
+                            ),
+                            shape: BoxShape.circle,
                           ),
-                          child: const CircleAvatar(
-                            radius: 50, //
-                            backgroundImage: AssetImage(
-                              'images/placeholder_image.png',
-                            ), //
+                          child: CircleAvatar(
+                            radius: 50,
+                            backgroundColor: Colors.deepPurple[50],
+                            backgroundImage: _avatarImage(
+                              auth.isSignedIn ? auth.profileImagePath : '',
+                            ),
+                            onBackgroundImageError: (error, stackTrace) {},
                           ),
                         ),
-                        if (isSignedIn) //
+                        if (auth.isSignedIn)
                           IconButton(
-                            onPressed: () {},
+                            onPressed: () => _showPicker(context),
                             icon: Icon(
                               Icons.camera_alt,
-                              color: Colors.deepPurple[50], //
+                              color: Colors.deepPurple[50],
+                            ),
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.deepPurple,
                             ),
                           ),
                       ],
@@ -82,109 +211,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-
-                // TODO: 3. Buat ProfileInfo (info pengguna: Pengguna, Nama, Favorit)
-                // Baris 1: Pengguna
-                Row(
-                  children: [
-                    SizedBox(
-                      width: MediaQuery.of(context).size.width / 3, //
-                      child: const Row(
-                        children: [
-                          Icon(Icons.lock, color: Colors.amber), //
-                          SizedBox(width: 8), //
-                          Text(
-                            'Pengguna', //
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ), //
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        ': ${isSignedIn ? userName : ''}', //
-                        style: const TextStyle(fontSize: 18), //
-                      ),
-                    ),
-                  ],
+                _row(
+                  context,
+                  Icons.lock,
+                  Colors.amber,
+                  'Pengguna',
+                  auth.isSignedIn ? auth.username : '',
                 ),
-                const SizedBox(height: 4), //
-                Divider(color: Colors.deepPurple[100]), //
-                const SizedBox(height: 4), //
-                // Baris 2: Nama
-                Row(
-                  children: [
-                    SizedBox(
-                      width: MediaQuery.of(context).size.width / 3, //
-                      child: const Row(
-                        children: [
-                          Icon(Icons.person, color: Colors.blue), //
-                          SizedBox(width: 8),
-                          Text(
-                            'Nama', //
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        ': ${isSignedIn ? fullName : ''}', //
-                        style: const TextStyle(fontSize: 18),
-                      ),
-                    ),
-                    if (isSignedIn) const Icon(Icons.edit), //
-                  ],
+                _row(
+                  context,
+                  Icons.person,
+                  Colors.blue,
+                  'Nama',
+                  auth.isSignedIn ? auth.fullName : '',
+                  trailing: auth.isSignedIn
+                      ? IconButton(
+                          onPressed: () =>
+                              _editFullName(context, auth.fullName),
+                          icon: const Icon(Icons.edit),
+                        )
+                      : null,
                 ),
-                const SizedBox(height: 4),
-                Divider(color: Colors.deepPurple[100]),
-                const SizedBox(height: 4),
-
-                // Baris 3: Favorit
-                Row(
-                  children: [
-                    SizedBox(
-                      width: MediaQuery.of(context).size.width / 3, //
-                      child: const Row(
-                        children: [
-                          Icon(Icons.favorite, color: Colors.red), //
-                          SizedBox(width: 8),
-                          Text(
-                            'Favorit', //
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        ': ${favoriteCandiCount > 0 ? favoriteCandiCount : 0}', //
-                        style: const TextStyle(fontSize: 18),
-                      ),
-                    ),
-                  ],
+                _row(
+                  context,
+                  Icons.favorite,
+                  Colors.red,
+                  'Favorit',
+                  '$favoriteCount',
                 ),
-                const SizedBox(height: 4),
-                Divider(color: Colors.deepPurple[100]), //
-                const SizedBox(height: 20), //
-                // TODO: 4. Buat ProfileActions (tombol Sign In / Sign Out)
-                isSignedIn
+                const SizedBox(height: 16),
+                auth.isSignedIn
                     ? TextButton(
-                        onPressed: signOut, //
-                        child: const Text('Sign Out'), //
+                        onPressed: () {
+                          context.read<AuthProvider>().signOut();
+                          context.read<FavoriteProvider>().clearAll();
+                        },
+                        child: const Text('Sign Out'),
                       )
                     : TextButton(
-                        onPressed: signIn, //
-                        child: const Text('Sign In'), //
+                        onPressed: () {
+                          Navigator.pushNamed(context, '/signin');
+                        },
+                        child: const Text('Sign In'),
                       ),
               ],
             ),

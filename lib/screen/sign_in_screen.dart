@@ -1,6 +1,10 @@
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../provider/auth_provider.dart';
+import '../provider/favorite_provider.dart';
+import '../utils/crypto_helper.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -10,14 +14,57 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  final TextEditingController _usernameController =
-      TextEditingController();
+  final TextEditingController _usernameController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
 
-  final TextEditingController _passwordController =
-      TextEditingController();
-
-  String? _errorText;
+  String _errorText = '';
   bool _obscurePassword = true;
+
+  Future<void> _signIn() async {
+    final String username = _usernameController.text.trim();
+    final String password = _passwordController.text.trim();
+
+    if (username.isEmpty || password.isEmpty) {
+      setState(() {
+        _errorText = 'Nama pengguna dan kata sandi harus diisi';
+      });
+      return;
+    }
+
+    // Ambil data dari SharedPreferences dan dekripsi
+    final data = await CryptoHelper.readUser();
+
+    if (data == null) {
+      setState(() {
+        _errorText =
+            'Akun belum terdaftar atau data tidak valid. Silakan daftar terlebih dahulu';
+      });
+      return;
+    }
+
+    final decryptedUsername = data['username'];
+    final decryptedPassword = data['password'];
+    final decryptedName = data['fullname'] ?? '';
+
+    if (username == decryptedUsername && password == decryptedPassword) {
+      if (!mounted) return;
+      setState(() {
+        _errorText = '';
+      });
+
+      await context.read<AuthProvider>().signIn(username, decryptedName);
+      if (!mounted) return;
+      await context.read<FavoriteProvider>().load();
+      if (!mounted) return;
+
+      // Hapus semua halaman di tumpukan, kembali ke '/'
+      Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+    } else {
+      setState(() {
+        _errorText = 'Nama pengguna atau kata sandi salah';
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -29,9 +76,7 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Sign In'),
-      ),
+      appBar: AppBar(title: const Text('Sign In')),
       body: Center(
         child: SingleChildScrollView(
           child: Padding(
@@ -53,7 +98,8 @@ class _SignInScreenState extends State<SignInScreen> {
                     controller: _passwordController,
                     decoration: InputDecoration(
                       labelText: 'Kata Sandi',
-                      errorText: _errorText,
+                      errorText: _errorText.isNotEmpty ? _errorText : null,
+                      errorMaxLines: 3,
                       border: const OutlineInputBorder(),
                       suffixIcon: IconButton(
                         onPressed: () {
@@ -72,25 +118,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                   const SizedBox(height: 20),
                   ElevatedButton(
-                    onPressed: () {
-                      setState(() {
-                        if (_usernameController.text.isEmpty ||
-                            _passwordController.text.isEmpty) {
-                          _errorText =
-                              'Nama pengguna dan kata sandi wajib diisi.';
-                        } else {
-                          _errorText = null;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Form berhasil diisi. '
-                                'Autentikasi belum diterapkan.',
-                              ),
-                            ),
-                          );
-                        }
-                      });
-                    },
+                    onPressed: _signIn,
                     child: const Text('Sign In'),
                   ),
                   const SizedBox(height: 10),
@@ -110,13 +138,7 @@ class _SignInScreenState extends State<SignInScreen> {
                           ),
                           recognizer: TapGestureRecognizer()
                             ..onTap = () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Halaman pendaftaran belum tersedia.',
-                                  ),
-                                ),
-                              );
+                              Navigator.pushNamed(context, '/signup');
                             },
                         ),
                       ],
